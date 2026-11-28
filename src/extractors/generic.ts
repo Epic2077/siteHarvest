@@ -19,8 +19,18 @@ const absolute = (
   }
 };
 
-function clean(value: string | undefined): string | undefined {
-  const v = value?.replace(/\s+/g, " ").trim();
+function clean(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  let text: string;
+  if (typeof value === "string") {
+    text = value;
+  } else if (typeof value === "number" || typeof value === "boolean") {
+    // JSON-LD often emits sku/gtin/price as numbers or booleans.
+    text = String(value);
+  } else {
+    return undefined;
+  }
+  const v = text.replace(/\s+/g, " ").trim();
   return v || undefined;
 }
 

@@ -68,9 +68,38 @@ siteharvest scrape https://example.com/shop --out product.sql --browser
 - `--table <name>`: Destination table name for the generated SQL (default: `products`)
 - `--max-pages`: Maximum pages to process (default: 1000)
 - `--concurrency`: Simultaneous fetches (default: 3)
+- `--workers <n>`: Split the crawl across n child processes crawling in parallel
+- `--skip-discovery`: Only fetch product pages (skip category/blog/listing pages entirely)
+- `--cache <dir>`: Cache fetched HTML on disk for instant re-runs
+- `--delay <ms>`: Delay between requests
 - `--browser`: Fetch through a real system Chrome/Edge via Playwright to bypass bot challenges. Failed pages are retried in cooling-off rounds, and a `.partial.json` snapshot is kept so interrupted runs don't lose data.
 
 > Be gentle: some sites (WAF/CDN) IP-ban aggressive crawlers. Use `--concurrency 1` and raise `CRAWLER_DELAY_MS` for protected sites.
+
+## Performance: scrape a whole site in minutes
+
+The pipeline is network-bound, so speed = more parallel requests + fewer fetches + fewer waits. On a VM with good uplink, a few hundred product pages finish in **1–3 minutes**:
+
+```bash
+# Fast mode: sitemap-only, no delay, 20 parallel fetches, disk cache for re-runs
+CRAWLER_RETRIES=1 siteharvest scrape https://example.com/shop \
+  --out product.sql --table products \
+  --skip-discovery --concurrency 20 --delay 0 --cache .cache/example
+```
+
+What each knob does:
+
+- `--skip-discovery`: only product URLs (from sitemap + links) are fetched — category/blog/listing pages are never requested. This is the single biggest win (venita: ~190 fetches instead of ~400).
+- `--concurrency 20`: parallel HTTP connections. Raise until the site starts rate-limiting; 10–25 is usually safe for plain HTTP.
+- `--workers 30`: spawn **30 separate crawler processes** crawling at the same time (each with its own event loop and connection pool). URL shards are split automatically and results merged. Combine with `--concurrency 1` so total load = workers × concurrency.
+- `--delay 0`: removes the polite inter-request pause (`CRAWLER_DELAY_MS=0`).
+- `--cache <dir>`: raw HTML is cached on disk keyed by URL — a second run over the same site takes seconds and never hits the network.
+- `CRAWLER_RETRIES=1`: fewer retry attempts on errors.
+- `--browser`: only when the site challenges plain HTTP (418/JS walls). Browser fetching is ~10× slower; combine with `--skip-discovery` and a modest `--concurrency` (3–6) so the shared browser stays stable. It always retries challenged pages automatically.
+
+Sitemap child sitemaps are now fetched in parallel, and the generic extractor is pure in-memory Cheerio parsing (negligible cost).
+
+> Watch out for WAFs: very high concurrency can get your IP banned for a while (some sites, e.g. venitacoffee.com, react after a few hundred rapid requests). Start moderate and ramp up.
 
 ### Crawl Options
 

@@ -20,7 +20,7 @@ export class BrowserFetcher {
   private context: BrowserContext | null = null;
 
   constructor(
-    private readonly delayMs = Number(process.env.CRAWLER_DELAY_MS ?? 1500),
+    private readonly delayMs = Number(process.env.CRAWLER_DELAY_MS ?? 0),
   ) {}
 
   private async launch(): Promise<Browser> {
@@ -94,8 +94,12 @@ export class BrowserFetcher {
         waitUntil: "domcontentloaded",
         timeout: 60000,
       });
-      await page.waitForTimeout(2000);
-      const html = await page.content();
+      // Only wait while a JS challenge is visible; return immediately otherwise.
+      let html = await page.content();
+      for (let wait = 0; wait < 4 && looksLikeChallenge(html); wait++) {
+        await page.waitForTimeout(500);
+        html = await page.content();
+      }
       return {
         url: page.url(),
         status: response?.status() ?? 200,

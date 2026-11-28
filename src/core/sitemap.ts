@@ -73,17 +73,17 @@ async function parseSitemap(sitemapUrl: string): Promise<string[]> {
     const xml = await res.text();
     const urls: string[] = [];
 
-    // Detect sitemap index (contains <sitemap><loc>... entries)
+    // Detect sitemap index (contains <sitemap><loc>... entries);
+    // fetch child sitemaps in parallel for speed.
     const sitemapRefs = xml.match(/<sitemap>[\s\S]*?<loc>([^<]+)<\/loc>/gi);
     if (sitemapRefs) {
-      for (const ref of sitemapRefs) {
-        const loc = ref.match(/<loc>([^<]+)<\/loc>/i)?.[1];
-        if (loc) {
-          const nested = await parseSitemap(loc.trim());
-          urls.push(...nested);
-        }
-      }
-      return urls;
+      const nested = await Promise.all(
+        sitemapRefs.map(async (ref) => {
+          const loc = ref.match(/<loc>([^<]+)<\/loc>/i)?.[1];
+          return loc ? parseSitemap(loc.trim()) : [];
+        }),
+      );
+      return nested.flat();
     }
 
     // Regular sitemap: extract <url><loc> entries
