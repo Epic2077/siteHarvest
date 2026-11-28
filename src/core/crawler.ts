@@ -58,8 +58,14 @@ export async function crawlDurable(
   const robots = new RobotsPolicy();
   await robots.load(origin);
 
-  const concurrency = Math.max(1, options.concurrency ?? Number(process.env.CRAWLER_CONCURRENCY ?? 3));
-  const batchSize = Math.max(concurrency, options.batchSize ?? Number(process.env.CRAWLER_FLUSH_BATCH ?? 20));
+  const concurrency = Math.max(
+    1,
+    options.concurrency ?? Number(process.env.CRAWLER_CONCURRENCY ?? 3),
+  );
+  const batchSize = Math.max(
+    concurrency,
+    options.batchSize ?? Number(process.env.CRAWLER_FLUSH_BATCH ?? 20),
+  );
   const limit = pLimit(concurrency);
   const initialCounts = await getUrlCounts(options.crawlId);
   let pagesSeen = initialCounts.completed;
@@ -82,7 +88,15 @@ export async function crawlDurable(
         continue;
       }
       if (state.retryable > 0 && state.nextAttemptAt) {
-        await sleep(Math.max(100, Math.min(new Date(state.nextAttemptAt).getTime() - Date.now(), 5_000)));
+        await sleep(
+          Math.max(
+            100,
+            Math.min(
+              new Date(state.nextAttemptAt).getTime() - Date.now(),
+              5_000,
+            ),
+          ),
+        );
         continue;
       }
       break;
@@ -123,15 +137,23 @@ async function processQueuedUrl(
 ): Promise<CrawlBatchResult> {
   try {
     if (!robots.isAllowed(item.url)) {
-      return { queueId: item.id, status: "skipped", error: "Blocked by robots.txt" };
+      return {
+        queueId: item.id,
+        status: "skipped",
+        error: "Blocked by robots.txt",
+      };
     }
 
     // In product-only mode, skip URLs the adapter classifies as irrelevant.
     if (options.productOnly) {
       const adapter = selectAdapter(item.url, []);
-      const classification = adapter.classifyUrl?.(item.url) ?? 'product';
-      if (classification === 'reject') {
-        return { queueId: item.id, status: "skipped", error: "Rejected by product-only scope" };
+      const classification = adapter.classifyUrl?.(item.url) ?? "product";
+      if (classification === "reject") {
+        return {
+          queueId: item.id,
+          status: "skipped",
+          error: "Rejected by product-only scope",
+        };
       }
     }
 
@@ -140,22 +162,29 @@ async function processQueuedUrl(
       !fetched.contentType.includes("text/html") &&
       !fetched.contentType.includes("application/xhtml")
     ) {
-      return { queueId: item.id, status: "skipped", statusCode: fetched.status, error: `Unsupported content type: ${fetched.contentType}` };
+      return {
+        queueId: item.id,
+        status: "skipped",
+        statusCode: fetched.status,
+        error: `Unsupported content type: ${fetched.contentType}`,
+      };
     }
 
     const technologies = detectTechnologies(fetched.html, fetched.headers);
     const page = extractGeneric(fetched.url, fetched.html, technologies);
-    const canonical = page.canonicalUrl ? normalizeUrl(page.canonicalUrl, page.url) : undefined;
-    page.canonicalUrl = canonical && isCrawlableUrl(canonical, origin) ? canonical : undefined;
+    const canonical = page.canonicalUrl
+      ? normalizeUrl(page.canonicalUrl, page.url)
+      : undefined;
+    page.canonicalUrl =
+      canonical && isCrawlableUrl(canonical, origin) ? canonical : undefined;
 
-const adapter = selectAdapter(page.url, page.technologies);
+    const adapter = selectAdapter(page.url, page.technologies);
 
     // In product-only mode, skip product extraction on discovery pages.
     const pageClassification: UrlClassification = options.productOnly
-      ? (adapter.classifyUrl?.(page.url) ?? 'product')
-      : 'product';
+      ? (adapter.classifyUrl?.(page.url) ?? "product")
+      : "product";
 
-    console.debug(`[crawler] pageClassification=${pageClassification} page.product=${page.product ? 'exists' : 'undefined'}`);
     if (page.product && adapter.refineProduct) {
       page.product = await adapter.refineProduct(page.product, page);
     }
@@ -171,8 +200,9 @@ const adapter = selectAdapter(page.url, page.technologies);
           // In product-only mode, filter discovered links through the adapter classifier.
           if (options.productOnly) {
             const nextAdapter = selectAdapter(normalized, []);
-            const nextClass = nextAdapter.classifyUrl?.(normalized) ?? 'product';
-            if (nextClass === 'reject') continue;
+            const nextClass =
+              nextAdapter.classifyUrl?.(normalized) ?? "product";
+            if (nextClass === "reject") continue;
           }
           nextUrls.add(normalized);
         }
@@ -184,7 +214,7 @@ const adapter = selectAdapter(page.url, page.technologies);
       ...page,
       // In product-only mode, clear product data from discovery pages
       // so we don't persist phantom products from listing pages.
-      product: pageClassification === 'discovery' ? undefined : page.product,
+      product: pageClassification === "discovery" ? undefined : page.product,
       rawHtml: options.storeRawHtml ? page.rawHtml : undefined,
       contentHash: sha256(page.textContent ?? fetched.html),
     };
@@ -204,7 +234,8 @@ const adapter = selectAdapter(page.url, page.technologies);
   }
 }
 
-const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const sleep = (milliseconds: number) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
  * Lightweight BFS discovery pass — fetches pages and extracts links only.

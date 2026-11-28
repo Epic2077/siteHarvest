@@ -18,35 +18,42 @@ export async function discoverSitemapUrls(origin: string): Promise<string[]> {
 /**
  * Find sitemap URLs from:
  *  1. robots.txt Sitemap: directives
- *  2. Fallback to /sitemap.xml if no Sitemap directive found
+ *  2. Common sitemap locations (/sitemap.xml, /wp-sitemap.xml, /sitemap_index.xml, /product-sitemap.xml)
+ * Any individual location that fails is ignored.
  */
 async function findSitemapUrls(origin: string): Promise<string[]> {
-  const urls: string[] = [];
+  const urls = new Set<string>();
 
   try {
-    const res = await fetch(new URL('/robots.txt', origin), {
-      headers: { 'user-agent': process.env.CRAWLER_USER_AGENT ?? 'SiteHarvestBot/0.1' },
+    const res = await fetch(new URL("/robots.txt", origin), {
+      headers: {
+        "user-agent": process.env.CRAWLER_USER_AGENT ?? "SiteHarvestBot/0.1",
+      },
     });
     if (res.ok) {
       const text = await res.text();
       for (const raw of text.split(/\r?\n/)) {
-        const line = raw.split('#')[0].trim();
-        const [key, ...rest] = line.split(':');
+        const line = raw.split("#")[0].trim();
+        const [key, ...rest] = line.split(":");
         if (!key) continue;
-        const value = rest.join(':').trim();
-        if (key.toLowerCase() === 'sitemap' && value) urls.push(value);
+        const value = rest.join(":").trim();
+        if (key.toLowerCase() === "sitemap" && value) urls.add(value);
       }
     }
   } catch {
     // robots.txt failure is non-fatal
   }
 
-  // Fallback: try /sitemap.xml if no Sitemap directive was found
-  if (urls.length === 0) {
-    urls.push(new URL('/sitemap.xml', origin).toString());
+  for (const path of [
+    "/sitemap.xml",
+    "/wp-sitemap.xml",
+    "/sitemap_index.xml",
+    "/product-sitemap.xml",
+  ]) {
+    urls.add(new URL(path, origin).toString());
   }
 
-  return urls;
+  return [...urls];
 }
 
 /**
@@ -57,8 +64,8 @@ async function parseSitemap(sitemapUrl: string): Promise<string[]> {
   try {
     const res = await fetch(sitemapUrl, {
       headers: {
-        'user-agent': process.env.CRAWLER_USER_AGENT ?? 'SiteHarvestBot/0.1',
-        accept: 'application/xml,text/xml,*/*',
+        "user-agent": process.env.CRAWLER_USER_AGENT ?? "SiteHarvestBot/0.1",
+        accept: "application/xml,text/xml,*/*",
       },
     });
     if (!res.ok) return [];
